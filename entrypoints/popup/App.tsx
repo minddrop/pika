@@ -102,9 +102,21 @@ function App() {
       }
       
       chrome.storage.sync.set({ pikaRules: remainingRules }, () => {
-        setSavedStatus('Variables saved! Reload the page to inject.');
+        setSavedStatus('Variables saved!');
         setTimeout(() => setSavedStatus(''), 2500);
       });
+    });
+  };
+
+  const applyToPage = () => {
+    saveSettings();
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const activeTab = tabs[0];
+      if (activeTab && activeTab.id) {
+        setTimeout(() => {
+          chrome.tabs.sendMessage(activeTab.id as number, { action: 'EXECUTE_AUTOFILL' });
+        }, 100); // Give saveSettings a brief moment to write to chrome.storage
+      }
     });
   };
 
@@ -175,9 +187,14 @@ function App() {
         + Add Manual Override
       </button>
       
-      <button className="button" onClick={saveSettings}>
-        Save Configuration
-      </button>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        <button className="button" onClick={saveSettings} style={{ flex: 1 }}>
+          Save Configuration
+        </button>
+        <button className="button" style={{ flex: 1, backgroundColor: '#0284c7', borderColor: '#0369a1' }} onClick={applyToPage}>
+          Apply to Page Now
+        </button>
+      </div>
       
       {savedStatus && <div className="status-text">{savedStatus}</div>}
     </div>

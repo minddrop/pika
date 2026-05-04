@@ -116,17 +116,25 @@ export default defineContentScript({
 
           const discoveredFields = Array.from(inputs).map(input => {
             const { keyMatch, displayName } = getFieldHeuristics(input);
+            let currentValue = input.value || '';
+            if (input.type === 'checkbox' || input.type === 'radio') {
+              currentValue = (input as HTMLInputElement).checked ? input.value : '';
+            }
+
             return {
               id: '_' + Math.random().toString(36).slice(2, 11),
               keyMatch,
               displayName,
-              value: '' 
+              value: currentValue 
             } as VariableMapping;
           });
           
           const uniqueDetectedFields = discoveredFields.filter((v, i, a) => a.findIndex(t => t.keyMatch === v.keyMatch) === i);
           
           sendResponse({ success: true, fields: uniqueDetectedFields });
+        } else if (request?.action === 'EXECUTE_AUTOFILL') {
+          attemptAutofill();
+          sendResponse({ success: true });
         }
       });
     }
