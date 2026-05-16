@@ -22,11 +22,12 @@ export default defineContentScript({
       return n1.includes(n2) || n2.includes(n1);
     };
 
-    // Attempt to parse out a friendly display-name identifying the input
     const getFieldHeuristics = (input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): { keyMatch: string; displayName: string } => {
       const id = input.id || '';
       const name = input.name || '';
       const placeholder = (input as HTMLInputElement).placeholder || '';
+      const ariaLabel = input.getAttribute('aria-label') || '';
+      const className = typeof input.className === 'string' ? input.className : '';
       
       let labelText = '';
       if (id) {
@@ -42,10 +43,10 @@ export default defineContentScript({
       }
 
       // Generate a comprehensive fuzzy string for future auto-filling
-      const keyMatch = `${id} ${name} ${placeholder} ${labelText}`.trim();
+      const keyMatch = `${id} ${name} ${placeholder} ${ariaLabel} ${className} ${labelText}`.trim();
       
       // Determine best human-readable name to show in the popup
-      let displayName = labelText.trim() || placeholder.trim() || name.trim() || id.trim() || 'Unknown Field';
+      let displayName = labelText.trim() || ariaLabel.trim() || placeholder.trim() || name.trim() || id.trim() || className.trim() || 'Unknown Field';
       if (displayName.length > 50) displayName = displayName.substring(0, 50) + '...';
 
       return { keyMatch, displayName };

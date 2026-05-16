@@ -16,6 +16,7 @@ function App() {
   const [currentUrl, setCurrentUrl] = useState<string>('');
   const [urlPattern, setUrlPattern] = useState<string>('');
   const [variables, setVariables] = useState<VariableMapping[]>([]);
+  const [detectedFields, setDetectedFields] = useState<VariableMapping[]>([]);
   const [savedStatus, setSavedStatus] = useState<string>('');
   const [isScanning, setIsScanning] = useState<boolean>(true);
 
@@ -29,7 +30,14 @@ function App() {
 
         chrome.storage.sync.get('pikaRules', (data: any) => {
           const rules: Rule[] = data.pikaRules || [];
-          const existingRule = rules.find((r) => activeTab.url?.match(new RegExp('^' + r.urlPattern.replace(/\*/g, '.*') + '$')));
+          const existingRule = rules.find((r) => {
+            try {
+              const escaped = r.urlPattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\*/g, '.*');
+              return activeTab.url?.match(new RegExp('^' + escaped + '$'));
+            } catch (e) {
+              return false;
+            }
+          });
           
           let savedVariables: VariableMapping[] = [];
           
@@ -44,15 +52,16 @@ function App() {
           chrome.tabs.sendMessage(activeTab.id as number, { action: 'SCAN_FIELDS' }, (response: any) => {
             setIsScanning(false);
             if (response && response.success && response.fields) {
-              const detectedFields: VariableMapping[] = response.fields;
+              const incomingFields: VariableMapping[] = response.fields;
+              setDetectedFields(incomingFields);
               
               // Merge detected fields with saved ones (Saved ones override detected properties)
               const mergedVariables = [...savedVariables];
               
-              detectedFields.forEach(detected => {
+              incomingFields.forEach(detected => {
                 const alreadyExists = mergedVariables.find(v => v.keyMatch === detected.keyMatch);
                 if (!alreadyExists) {
-                  mergedVariables.push(detected);
+                  mergedVariables.push({ ...detected, value: '' });
                 } else if (!alreadyExists.displayName) {
                    alreadyExists.displayName = detected.displayName;
                 }
@@ -139,42 +148,56 @@ function App() {
       {isScanning && <div style={{ color: '#94a3b8', fontSize: '0.9rem', marginBottom: '16px', textAlign: 'center' }}>Scanning page for fields...</div>}
 
       <div className="variables-section">
-        {variables.map((v, index) => (
-          <div key={v.id} className="field-mapping" style={{ marginBottom: '8px', padding: '10px' }}>
-            <div className="field-mapping-header" style={{ marginBottom: '6px' }}>
-              <span style={{ color: '#38bdf8' }}>
-                {v.displayName ? `Detected: ${v.displayName}` : `Manual Field #${index + 1}`}
-              </span>
-              <button className="delete-btn" onClick={() => removeVariable(v.id)}>X</button>
-            </div>
-            
-            <div className="input-group row" style={{ display: 'flex', gap: '8px', marginBottom: 0 }}>
-              <div style={{ flex: 1 }}>
-                {v.displayName ? (
-                   // If discovered, hide the technical keyMatch safely off-screen or keep readOnly to show users
-                   <input type="text" className="input" value={v.keyMatch} readOnly style={{ opacity: 0.6 }} title="Technical matcher string" />
-                ) : (
-                   <input 
-                     type="text" 
-                     className="input" 
-                     value={v.keyMatch} 
-                     onChange={(e) => updateVariable(v.id, 'keyMatch', e.target.value)} 
-                     placeholder="Match text..."
-                   />
-                )}
+        {variables.map((v, index) => {
+          const detectedField = detectedFields.find(df => df.keyMatch === v.keyMatch);
+          const hasDifference = detectedField && detectedField.value && detectedField.value !== v.value;
+
+          return (
+            <div key={v.id} className="field-mapping" style={{ marginBottom: '8px', padding: '10px' }}>
+              <div className="field-mapping-header" style={{ marginBottom: '6px' }}>
+                <span style={{ color: '#38bdf8' }}>
+                  {v.displayName ? `Detected: ${v.displayName}` : `Manual Field #${index + 1}`}
+                </span>
+                <button className="delete-btn" onClick={() => removeVariable(v.id)}>X</button>
               </div>
-              <div style={{ flex: 1 }}>
-                <input 
-                  type="text" 
-                  className="input" 
-                  value={v.value} 
-                  onChange={(e) => updateVariable(v.id, 'value', e.target.value)} 
-                  placeholder="Auto-fill Value"
-                />
+              
+              <div className="input-group row" style={{ display: 'flex', gap: '8px', marginBottom: 0 }}>
+                <div style={{ flex: 1 }}>
+                  {v.displayName ? (
+                     // If discovered, hide the technical keyMatch safely off-screen or keep readOnly to show users
+                     <input type="text" className="input" value={v.keyMatch} readOnly style={{ opacity: 0.6 }} title="Technical matcher string" />
+                  ) : (
+                     <input 
+                       type="text" 
+                       className="input" 
+                       value={v.keyMatch} 
+                       onChange={(e) => updateVariable(v.id, 'keyMatch', e.target.value)} 
+                       placeholder="Match text..."
+                     />
+                  )}
+                </div>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <input 
+                    type="text" 
+                    className="input" 
+                    value={v.value} 
+                    onChange={(e) => updateVariable(v.id, 'value', e.target.value)} 
+                    placeholder="Auto-fill Value"
+                  />
+                  {hasDifference && (
+                    <button 
+                      className="button" 
+                      style={{ backgroundColor: 'rgba(2, 132, 199, 0.15)', color: '#38bdf8', border: '1px solid #0284c7', padding: '4px 8px', fontSize: '0.75rem', alignSelf: 'flex-start' }}
+                      onClick={() => updateVariable(v.id, 'value', detectedField.value)}
+                    >
+                      Apply: "{detectedField.value.length > 15 ? detectedField.value.substring(0, 15) + '...' : detectedField.value}"
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         {variables.length === 0 && !isScanning && (
           <div style={{ color: '#94a3b8', fontSize: '0.85rem', marginBottom: '16px', textAlign: 'center' }}>
