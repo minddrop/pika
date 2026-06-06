@@ -7,5 +7,10 @@ export default defineConfig({
     name: 'Pika',
     permissions: ['storage', 'tabs', 'activeTab'],
     action: {},
+  },
+  dev: {
+    server: {
+      host: '127.0.0.1',
+    }
   }
 });
